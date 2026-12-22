@@ -3,27 +3,98 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 import joblib
-import os
+from pathlib import Path
 
-# -------------------------------
-# PAGE CONFIGURATION
-# -------------------------------
+# ==========================================
+# 1. PAGE CONFIGURATION
+# ==========================================
 
 st.set_page_config(
-    page_title="Credit Card Fraud Detection",
-    page_icon="💳",
-    layout="wide"
+    page_title="FraudGuard | AI Detection",
+    page_icon="🛡️",
+    layout="wide",
+    initial_sidebar_state="expanded"
 )
 
-# -------------------------------
-# LOAD TRAINED MODEL
-# -------------------------------
+BASE_DIR = Path(__file__).resolve().parent
+
+# ==========================================
+# 2. CUSTOM DESIGN
+# ==========================================
+
+st.markdown("""
+<style>
+.stApp {
+    background-color: #0B1120;
+    color: #F1F5F9;
+}
+
+[data-testid="stSidebar"] {
+    background-color: #111B2E;
+    border-right: 1px solid #263650;
+}
+
+[data-testid="stMetric"] {
+    background-color: #152238;
+    border: 1px solid #263B59;
+    padding: 18px;
+    border-radius: 12px;
+}
+
+[data-testid="stMetricLabel"] {
+    color: #A8B8CE;
+}
+
+[data-testid="stMetricValue"] {
+    color: #60A5FA;
+}
+
+h1, h2, h3 {
+    color: #F8FAFC;
+}
+
+p, label {
+    color: #CBD5E1;
+}
+
+.stButton > button {
+    background: linear-gradient(90deg, #2563EB, #0EA5E9);
+    color: white;
+    border: none;
+    border-radius: 9px;
+    padding: 10px 20px;
+    font-weight: 600;
+}
+
+.stButton > button:hover {
+    background: #1D4ED8;
+    color: white;
+}
+
+div[data-testid="stForm"] {
+    background-color: #111B2E;
+    border: 1px solid #263B59;
+    padding: 20px;
+    border-radius: 12px;
+}
+
+hr {
+    border-color: #263B59;
+}
+</style>
+""", unsafe_allow_html=True)
+
+
+# ==========================================
+# 3. LOAD TRAINED MODEL AND SCALER
+# ==========================================
 
 @st.cache_resource
 def load_model():
-    model = joblib.load("fraud_detection_model.pkl")
-    scaler = joblib.load("scaler.pkl")
+    model = joblib.load(BASE_DIR / "fraud_detection_model.pkl")
+    scaler = joblib.load(BASE_DIR / "scaler.pkl")
     return model, scaler
+
 
 try:
     model, scaler = load_model()
@@ -31,200 +102,532 @@ except Exception as e:
     st.error(f"Unable to load model or scaler: {e}")
     st.stop()
 
-# -------------------------------
-# DASHBOARD HEADER
-# -------------------------------
 
-st.title("💳 Credit Card Fraud Detection System")
+# ==========================================
+# 4. FEATURE CONFIGURATION
+# ==========================================
 
-st.markdown("""
-Welcome to the Credit Card Fraud Detection System.
+FEATURE_COLUMNS = (
+    ["Time"] +
+    [f"V{i}" for i in range(1, 29)] +
+    ["Amount"]
+)
 
-This application uses a trained Random Forest machine learning
-model to identify potentially fraudulent transactions.
-""")
+# ==========================================
+# 5. SIDEBAR
+# ==========================================
 
-st.divider()
+st.sidebar.markdown("# 🛡️ FraudGuard")
+st.sidebar.caption("AI-Powered Financial Security")
 
-# -------------------------------
-# MODEL PERFORMANCE
-# -------------------------------
+st.sidebar.markdown("---")
 
-st.subheader("📊 Model Performance")
+page = st.sidebar.radio(
+    "NAVIGATION",
+    [
+        "Profile",
+        "Single Transaction",
+        "Batch Analysis",
+        "Model Performance"
+    ]
+)
 
-c1, c2, c3, c4 = st.columns(4)
+st.sidebar.markdown("---")
 
-c1.metric("Accuracy", "99.95%")
-c2.metric("Precision", "91.14%")
-c3.metric("Recall", "75.79%")
-c4.metric("ROC-AUC", "0.9662")
+threshold = st.sidebar.slider(
+    "Fraud Detection Threshold",
+    min_value=0.10,
+    max_value=0.90,
+    value=0.50,
+    step=0.05
+)
+
+st.sidebar.caption(
+    "Lower threshold generally detects more fraud "
+    "but may increase false alerts."
+)
+
+st.sidebar.markdown("---")
+st.sidebar.success("Random Forest Model Loaded")
+
+
+# ==========================================
+# 6. HEADER
+# ==========================================
+
+st.markdown(
+    "<h1>🛡️ FraudGuard Analytics</h1>",
+    unsafe_allow_html=True
+)
 
 st.caption(
-    "Baseline model evaluation results on the original test dataset."
+    "Intelligent Credit Card Fraud Detection & Transaction Monitoring"
 )
 
-st.divider()
+st.markdown("---")
 
-# -------------------------------
-# TRANSACTION INPUT
-# -------------------------------
 
-st.subheader("🔍 Transaction Analysis")
+# ==========================================
+# 7. DASHBOARD OVERVIEW
+# ==========================================
 
-st.info(
-    "Enter all 30 model features. V1–V28 must be genuine "
-    "PCA-transformed transaction values, not arbitrary numbers."
-)
+if page == "Profile":
 
-with st.form("fraud_detection_form"):
+    st.subheader("📊 System Overview")
 
-    st.markdown("### Basic Transaction Information")
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-        time = st.number_input(
-            "Transaction Time (seconds)",
-            min_value=0.0,
-            value=0.0
-        )
-
-    with col2:
-        amount = st.number_input(
-            "Transaction Amount",
-            min_value=0.0,
-            value=0.0
-        )
-
-    st.markdown("### PCA Features (V1–V28)")
-
-    features = {}
-
-    for start in range(1, 29, 4):
-        cols = st.columns(4)
-
-        for j, col in enumerate(cols):
-            feature_num = start + j
-
-            with col:
-                features[f"V{feature_num}"] = st.number_input(
-                    f"V{feature_num}",
-                    value=0.0,
-                    format="%.6f"
-                )
-
-    st.markdown("### Prediction Settings")
-
-    threshold = st.selectbox(
-        "Fraud Detection Threshold",
-        options=[0.30, 0.50],
-        index=1,
-        format_func=lambda x: f"{x:.2f}"
+    st.write(
+        "Monitor machine learning performance and "
+        "analyze the capabilities of your fraud detection system."
     )
 
-    submitted = st.form_submit_button(
-        "🔍 Detect Fraud",
-        use_container_width=True
-    )
+    c1, c2, c3, c4 = st.columns(4)
 
-# -------------------------------
-# PREDICTION
-# -------------------------------
+    c1.metric("Model Accuracy", "99.95%")
+    c2.metric("Precision", "91.14%")
+    c3.metric("Recall", "75.79%")
+    c4.metric("ROC-AUC", "0.9662")
 
-if submitted:
+    st.markdown("---")
 
-    input_data = {
-        "Time": time,
-        "V1": features["V1"],
-        "V2": features["V2"],
-        "V3": features["V3"],
-        "V4": features["V4"],
-        "V5": features["V5"],
-        "V6": features["V6"],
-        "V7": features["V7"],
-        "V8": features["V8"],
-        "V9": features["V9"],
-        "V10": features["V10"],
-        "V11": features["V11"],
-        "V12": features["V12"],
-        "V13": features["V13"],
-        "V14": features["V14"],
-        "V15": features["V15"],
-        "V16": features["V16"],
-        "V17": features["V17"],
-        "V18": features["V18"],
-        "V19": features["V19"],
-        "V20": features["V20"],
-        "V21": features["V21"],
-        "V22": features["V22"],
-        "V23": features["V23"],
-        "V24": features["V24"],
-        "V25": features["V25"],
-        "V26": features["V26"],
-        "V27": features["V27"],
-        "V28": features["V28"],
-        "Amount": amount
-    }
+    left, right = st.columns(2)
 
-    input_df = pd.DataFrame([input_data])
+    with left:
+        st.subheader("Model Information")
 
-    # Maintain the original training feature order
-    input_df = input_df[
-        ["Time"] + [f"V{i}" for i in range(1, 29)] + ["Amount"]
-    ]
+        st.markdown("""
+        **Algorithm:** Random Forest Classifier
 
-    # Scale Time and Amount
-    input_df[["Time", "Amount"]] = scaler.transform(
-        input_df[["Time", "Amount"]]
-    )
+        **Number of Trees:** 100
 
-    # Predict fraud probability
-    probability = model.predict_proba(input_df)[0][1]
+        **Imbalance Handling:** SMOTE
 
-    prediction = int(probability >= threshold)
+        **Feature Scaling:** StandardScaler
 
-    st.divider()
-    st.subheader("📋 Prediction Result")
+        **Prediction Classes:**
+        - 0: Legitimate
+        - 1: Fraudulent
+        """)
 
-    st.metric(
-        "Fraud Probability",
-        f"{probability * 100:.2f}%"
-    )
+    with right:
+        st.subheader("Detection Configuration")
 
-    st.progress(float(probability))
-
-    if prediction == 1:
-        st.error(
-            "⚠️ Potential Fraudulent Transaction Detected!"
-        )
-    else:
-        st.success(
-            "✅ Transaction Classified as Legitimate"
+        st.metric(
+            "Current Decision Threshold",
+            f"{threshold:.2f}"
         )
 
-    st.caption(
-        f"Decision threshold: {threshold:.2f}"
+        st.info(
+            "The threshold determines the probability "
+            "at which a transaction is flagged as potentially fraudulent."
+        )
+
+    st.markdown("---")
+
+    st.subheader("Model Evaluation Summary")
+
+    performance = pd.DataFrame({
+        "Metric": [
+            "Accuracy",
+            "Precision",
+            "Recall",
+            "F1 Score",
+            "ROC-AUC"
+        ],
+        "Score": [
+            99.9471,
+            91.1392,
+            75.7895,
+            82.7586,
+            96.6204
+        ]
+    })
+
+    st.bar_chart(
+        performance.set_index("Metric")
+    )
+
+
+# ==========================================
+# 8. SINGLE TRANSACTION PREDICTION
+# ==========================================
+
+elif page == "Single Transaction":
+
+    st.subheader("🔍 Single Transaction Analysis")
+
+    st.write(
+        "Enter the transaction's original model features "
+        "to check its predicted fraud probability."
     )
 
     st.warning(
-        "This is a machine learning prediction for demonstration. "
-        "It is not a confirmed fraud determination. "
-        "The prediction is only meaningful when genuine transaction "
-        "features are supplied."
+        "For meaningful predictions, use genuine transaction "
+        "features. V1–V28 are PCA-transformed values, not "
+        "ordinary transaction details. Zero defaults are placeholders."
     )
 
-st.divider()
+    with st.form("transaction_form"):
 
-st.markdown("""
-### About This Project
+        st.markdown("### Basic Transaction Details")
 
-**Machine Learning Algorithm:** Random Forest Classifier
+        col1, col2 = st.columns(2)
 
-**Imbalance Handling:** SMOTE
+        with col1:
+            time = st.number_input(
+                "Transaction Time (seconds)",
+                min_value=0.0,
+                value=0.0
+            )
 
-**Programming Language:** Python
+        with col2:
+            amount = st.number_input(
+                "Transaction Amount",
+                min_value=0.0,
+                value=0.0
+            )
 
-**Libraries:** Pandas, NumPy, Scikit-learn, Joblib and Streamlit
+        st.markdown("### PCA Features")
 
-**Project:** Credit Card Fraud Detection System
-""")
+        features = {}
+
+        with st.expander("Enter V1 to V14", expanded=False):
+            for i in range(1, 15):
+                features[f"V{i}"] = st.number_input(
+                    f"V{i}",
+                    value=0.0,
+                    format="%.6f",
+                    key=f"single_v{i}"
+                )
+
+        with st.expander("Enter V15 to V28", expanded=False):
+            for i in range(15, 29):
+                features[f"V{i}"] = st.number_input(
+                    f"V{i}",
+                    value=0.0,
+                    format="%.6f",
+                    key=f"single_v{i}"
+                )
+
+        submitted = st.form_submit_button(
+            "🔍 Analyze Transaction",
+            use_container_width=True
+        )
+
+    if submitted:
+
+        input_data = {
+            "Time": time,
+            **features,
+            "Amount": amount
+        }
+
+        input_df = pd.DataFrame(
+            [input_data],
+            columns=FEATURE_COLUMNS
+        )
+
+        input_df[["Time", "Amount"]] = scaler.transform(
+            input_df[["Time", "Amount"]]
+        )
+
+        probability = model.predict_proba(input_df)[0][1]
+
+        prediction = int(probability >= threshold)
+
+        st.markdown("---")
+        st.subheader("Prediction Results")
+
+        c1, c2 = st.columns(2)
+
+        c1.metric(
+            "Fraud Probability",
+            f"{probability * 100:.2f}%"
+        )
+
+        c2.metric(
+            "Decision Threshold",
+            f"{threshold:.2f}"
+        )
+
+        st.progress(float(probability))
+
+        if prediction == 1:
+            st.error(
+                "🚨 Potential Fraudulent Transaction Detected"
+            )
+        else:
+            st.success(
+                "✅ Transaction Classified as Legitimate"
+            )
+
+        st.caption(
+            "This is a model prediction, not a confirmed fraud determination."
+        )
+
+
+# ==========================================
+# 9. BATCH TRANSACTION ANALYSIS
+# ==========================================
+
+elif page == "Batch Analysis":
+
+    st.subheader("📁 Batch Transaction Analysis")
+
+    st.write(
+        "Upload a CSV containing multiple transactions "
+        "with the same 30 input features used during training."
+    )
+
+    st.info(
+        "Required columns: Time, V1–V28 and Amount. "
+        "An optional Class column will be ignored."
+    )
+
+    uploaded_file = st.file_uploader(
+        "Upload Transaction CSV",
+        type=["csv"]
+    )
+
+    if uploaded_file is not None:
+
+        try:
+            uploaded_df = pd.read_csv(uploaded_file)
+
+            missing_columns = [
+                col for col in FEATURE_COLUMNS
+                if col not in uploaded_df.columns
+            ]
+
+            if missing_columns:
+                st.error(
+                    "Missing required columns: "
+                    + ", ".join(missing_columns)
+                )
+
+            elif uploaded_df.empty:
+                st.error("The uploaded CSV contains no transactions.")
+
+            else:
+                input_df = uploaded_df[FEATURE_COLUMNS].copy()
+
+                input_df = input_df.apply(
+                    pd.to_numeric,
+                    errors="coerce"
+                )
+
+                if not np.isfinite(input_df.to_numpy()).all():
+                    st.error(
+                        "The transaction file contains missing, "
+                        "non-numeric or infinite feature values."
+                    )
+
+                elif (input_df["Amount"] < 0).any() or (
+                    input_df["Time"] < 0
+                ).any():
+                    st.error(
+                        "Time and Amount must be non-negative."
+                    )
+
+                else:
+                    st.success(
+                        f"{len(input_df)} transactions uploaded successfully."
+                    )
+
+                    st.dataframe(
+                        uploaded_df.head(10),
+                        use_container_width=True
+                    )
+
+                    if st.button(
+                        "🚀 Run Fraud Detection",
+                        use_container_width=True
+                    ):
+
+                        scaled_df = input_df.copy()
+
+                        scaled_df[["Time", "Amount"]] = (
+                            scaler.transform(
+                                input_df[["Time", "Amount"]]
+                            )
+                        )
+
+                        probabilities = model.predict_proba(
+                            scaled_df
+                        )[:, 1]
+
+                        predictions = (
+                            probabilities >= threshold
+                        ).astype(int)
+
+                        results = uploaded_df.copy()
+
+                        results["Fraud Probability (%)"] = (
+                            probabilities * 100
+                        ).round(2)
+
+                        results["Prediction"] = predictions
+
+                        results["Status"] = np.where(
+                            predictions == 1,
+                            "Potential Fraud",
+                            "Legitimate"
+                        )
+
+                        fraud_count = int(
+                            predictions.sum()
+                        )
+
+                        legitimate_count = (
+                            len(predictions) - fraud_count
+                        )
+
+                        st.markdown("---")
+                        st.subheader("Analysis Results")
+
+                        a, b, c = st.columns(3)
+
+                        a.metric(
+                            "Total Transactions",
+                            len(results)
+                        )
+
+                        b.metric(
+                            "Potential Fraud",
+                            fraud_count
+                        )
+
+                        c.metric(
+                            "Legitimate",
+                            legitimate_count
+                        )
+
+                        st.subheader("Transaction Distribution")
+
+                        chart_data = pd.DataFrame({
+                            "Transaction Type": [
+                                "Legitimate",
+                                "Potential Fraud"
+                            ],
+                            "Count": [
+                                legitimate_count,
+                                fraud_count
+                            ]
+                        })
+
+                        st.bar_chart(
+                            chart_data.set_index(
+                                "Transaction Type"
+                            )
+                        )
+
+                        st.subheader("Prediction Details")
+
+                        st.dataframe(
+                            results,
+                            use_container_width=True
+                        )
+
+                        csv_data = results.to_csv(
+                            index=False
+                        ).encode("utf-8")
+
+                        st.download_button(
+                            "⬇️ Download Prediction Results",
+                            data=csv_data,
+                            file_name="fraud_detection_results.csv",
+                            mime="text/csv"
+                        )
+
+        except Exception as e:
+            st.error(f"Unable to process file: {e}")
+
+
+# ==========================================
+# 10. MODEL PERFORMANCE
+# ==========================================
+
+elif page == "Model Performance":
+
+    st.subheader("📈 Model Performance Analysis")
+
+    st.write(
+        "Performance metrics from your original "
+        "Random Forest evaluation."
+    )
+
+    metrics = pd.DataFrame({
+        "Metric": [
+            "Accuracy",
+            "Precision",
+            "Recall",
+            "F1 Score",
+            "ROC-AUC"
+        ],
+        "Score (%)": [
+            99.9471,
+            91.1392,
+            75.7895,
+            82.7586,
+            96.6204
+        ]
+    })
+
+    st.dataframe(
+        metrics,
+        use_container_width=True,
+        hide_index=True
+    )
+
+    st.markdown("---")
+
+    st.subheader("Threshold Comparison")
+
+    comparison = pd.DataFrame({
+        "Metric": [
+            "Precision",
+            "Recall",
+            "F1 Score"
+        ],
+        "Original (0.50)": [
+            91.1392,
+            75.7895,
+            82.7586
+        ],
+        "Tuned (0.30)": [
+            77.0,
+            81.0526,
+            78.9744
+        ]
+    })
+
+    st.dataframe(
+        comparison,
+        use_container_width=True,
+        hide_index=True
+    )
+
+    st.caption(
+        "Threshold comparison is based on your previously "
+        "recorded evaluation results. The current sidebar "
+        "threshold can be changed independently."
+    )
+
+    st.info(
+        "A lower threshold increases sensitivity to potential "
+        "fraud but can also increase false positive alerts."
+    )
+
+
+# ==========================================
+# 11. FOOTER
+# ==========================================
+
+st.markdown("---")
+
+st.markdown(
+    "<div style='text-align:center; color:#94A3B8;'>"
+    "FraudGuard | Credit Card Fraud Detection System"
+    "<br>Powered by Python, Streamlit and Random Forest"
+    "</div>",
+    unsafe_allow_html=True
+)
